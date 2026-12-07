@@ -42,7 +42,7 @@ runs:
   steps:
     - uses: actions/checkout@v7
     - name: Install Packages
-      uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+      uses: awalsh128/cache-apt-pkgs-action@v2.0.0
       with:
         packages: curl jq jo
     - name: Deploy Managed ECS Service or Task
