@@ -12,13 +12,23 @@ A Github Action to deploy Skaylink Managed AWS ECS Services and Scheduled Tasks.
 | `url` | `true` |  | Deployment API url. (please use `${{ secret.<your-secret-name> }}`) |
 | `service` | `true*` (either `service` or `task` is required) |  | The name of the ECS service to update. |
 | `task` | `true*` (either `service` or `task` is required) |  | The name of the ECS scheduled task to update. |
-| `image` | `true` |  | The container image to use for the service or task. |
+| `image` | `true*` (not used with `run`) |  | The container image to use for the service or task. |
 | `force` | `false` | `false` | Force deployment of same image. |
 | `secret_arns` | `false` | | Comma-separated list of secret ARNs to attach to the service (services only). |
 | `desired_count` | `false` | | Desired number of running tasks for the service, `0` scales to zero (services only). |
 | `schedule_expression` | `false` | | Schedule expression for cron tasks, e.g. `cron(0 3 * * ? *)` (tasks only). |
+| `run` | `false` | `false` | Run the `task` (or a one-off task from the `service`'s task definition) once instead of deploying an image. The step fails with the task's exit code. |
+| `logs` | `false` | `true` | Print the task's logs while waiting for the run (`run` only, `awslogs` log driver only). |
+| `container` | `false` | | Container to print the logs of. Default: the first essential container with `awslogs` (`run` only). |
 | `detached` | `false` | `false` | Detached deployment without waiting for result. |
 | `timeout` | `false` | `10` | Timeout for connections to the API. |
+
+## Outputs
+
+| Output | Description |
+| ------ | ----------- |
+| `run_id` | The ID of the started task run (`run` only). |
+| `exit_code` | The exit code of the task run, unset when `detached` (`run` only). |
 
 ## Example
 
@@ -77,3 +87,29 @@ To deploy a scheduled task instead of a service, replace `service` with `task`:
           image: ${{ steps.login-ecr.outputs.registry }}/$REPOSITORY:${{ github.ref_name }}
           schedule_expression: cron(0 3 * * ? *) # optional
 ```
+
+To run a task once, e.g. a database migration before deploying the service, set `run: true`. The run uses the task
+definition currently deployed for the task, so deploy the new image to the task first. The step prints the task's
+logs and fails with the task's exit code.
+
+```yaml
+      - name: Deploy Migration Task
+        uses: skaylink/github-action-ecs-service-deployment
+        with:
+          client_id: ${{ secrets.DEPLOYMENT_CLIENT_ID }}
+          client_secret: ${{ secrets.DEPLOYMENT_CLIENT_SECRET }}
+          url: ${{ secrets.DEPLOYMENT_URL }}
+          task: db-migrate
+          image: ${{ steps.login-ecr.outputs.registry }}/$REPOSITORY:${{ github.ref_name }}
+      - name: Run Migration
+        uses: skaylink/github-action-ecs-service-deployment
+        with:
+          client_id: ${{ secrets.DEPLOYMENT_CLIENT_ID }}
+          client_secret: ${{ secrets.DEPLOYMENT_CLIENT_SECRET }}
+          url: ${{ secrets.DEPLOYMENT_URL }}
+          task: db-migrate # or service: my-service for a one-off task from the service's task definition
+          run: true
+```
+
+> [!WARNING]
+> Task logs may contain sensitive data and end up in the job logs. Use `logs: false` to only wait for the exit code.
